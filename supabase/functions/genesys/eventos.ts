@@ -230,17 +230,15 @@ export async function evento(cuerpo: Cuerpo, registroId: number | null): Promise
       await marcar('saliente del asesor (archivo, ya en el chat)')
       return { ok: true, procesado: 'saliente asesor' }
     }
-    // Eco de un envío del CRM a "<id>@lid": ya está guardado en el chat
-    if (destinoJid.endsWith('@lid')) {
-      await marcar('saliente @lid (envío del CRM)')
-      return { ok: true, procesado: 'saliente @lid' }
-    }
+    // Saliente a "<id>@lid": puede ser el eco de un envío del CRM (ya guardado: lo detecta el control de
+    // repetidos de abajo) o una respuesta del bot, que BuilderBot ya entrega directo al @lid y hay que guardar
+    const aLid = destinoJid.endsWith('@lid')
     // BuilderBot respondió a un contacto con número oculto en "<id>@s.whatsapp.net": no le llega.
     // El CRM reenvía la respuesta a "<id>@lid", que sí se entrega.
     // OJO: solo si el destino es EXACTAMENTE "<id>@s.whatsapp.net". Desde el 9/10 BuilderBot avisa el
     // eco de nuestro reenvío con otro destino (el número propio, ej. "51999027601:0@s.whatsapp.net"):
     // tomarlo como respuesta nueva lo reenviaba otra vez y formaba un bucle infinito.
-    const esLidContacto = texto && destinoJid.endsWith('@s.whatsapp.net') ? await esContactoLid(supabase, telefono) : false
+    const esLidContacto = !aLid && texto && destinoJid.endsWith('@s.whatsapp.net') ? await esContactoLid(supabase, telefono) : false
     if (esLidContacto && destinoJid !== `${telefono}@s.whatsapp.net`) {
       await marcar('saliente @lid (eco del reenvío del CRM)')
       return { ok: true, procesado: 'eco del reenvío' }
@@ -263,11 +261,11 @@ export async function evento(cuerpo: Cuerpo, registroId: number | null): Promise
         if (repetido) {
           // Ya la guardó el CRM al enviarla (recordatorio, bienvenida…): se le une el id de WhatsApp
           if (wamid) await vincularWamid(telefono, texto, wamid)
-          await marcar('respuesta del bot repetida (no se guarda)')
+          await marcar(aLid ? 'saliente @lid (envío del CRM, ya en el chat)' : 'respuesta del bot repetida (no se guarda)')
           return { ok: true, procesado: 'respuesta repetida' }
         }
         await supabase.from('lead_interacciones').insert({ lead_id: leadId, tipo: 'respuesta_bot', contenido: texto.slice(0, 4000), wamid })
-        await marcar('respuesta del bot guardada')
+        await marcar(aLid ? 'respuesta del bot guardada (@lid)' : 'respuesta del bot guardada')
         return { ok: true, procesado: 'respuesta_bot' }
       }
     }
