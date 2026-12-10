@@ -152,3 +152,21 @@ export function notaInterna(texto: string): string {
     + 'Responde solo al último mensaje del alumno; si no trae una consulta clara (un emoji, "??", "ok", "sí"), responde con una frase corta y amable.] '
     + datos
 }
+
+/**
+ * Datos del mensaje de confirmación de Genesys ("Confirma si tus datos son correctos 👇 Nombres: … Documento: … Carrera: …").
+ * Respaldo para cuando BuilderBot manda el registro con las variables sin llenar ("{refsUzHig_Nombres}").
+ */
+export function datosDeConfirmacion(texto: string): { nombre: string | null; dni: string | null; carrera: string | null; modalidad: string | null } {
+  const campo = (etiqueta: string) => {
+    const m = new RegExp(String.raw`^\s*\**\s*${etiqueta}\s*\**\s*:\s*\**\s*(.+?)\s*$`, 'im').exec(texto)
+    const valor = m?.[1]?.replace(/\*/g, '').trim() ?? ''
+    return valor && !/^\(?\s*(pendiente|—|-|no indicad[oa]|sin dato)\s*\)?$/i.test(valor) && !valor.includes('{') ? valor.slice(0, 150) : null
+  }
+  return {
+    nombre: campo('Nombres?(?: y apellidos)?'),
+    dni: normalizarDni(campo('(?:Documento|DNI)')),
+    carrera: campo('Carrera'),
+    modalidad: campo('Modalidad'),
+  }
+}

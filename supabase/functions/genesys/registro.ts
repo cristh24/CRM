@@ -1,5 +1,5 @@
 // Genesys · Registro de leads desde el bot: registrar, webhook (datos confirmados), QR de asesor, no-interesado y respuesta-bot.
-import { botAtiendeLead, leadEnEtapaBot, normalizarOrigen, notaInterna, elegir, type Fuente, FUENTES, HORARIO_ATENCION_TEXTO, normalizarDni, normalizarTelefono, proximaAtencion, textoProximaAtencion, valorResuelto } from '../_shared/dominio.ts'
+import { datosDeConfirmacion, botAtiendeLead, leadEnEtapaBot, normalizarOrigen, notaInterna, elegir, type Fuente, FUENTES, HORARIO_ATENCION_TEXTO, normalizarDni, normalizarTelefono, proximaAtencion, textoProximaAtencion, valorResuelto } from '../_shared/dominio.ts'
 import { enviarWhatsApp } from '../_shared/builderbot.ts'
 import { destinoWhatsApp } from '../_shared/lid.ts'
 import { type Lead, type Cuerpo, type Respuesta, type ResultadoProcesar, supabase, MODO, ErrorApi, telefonoDe, buscarLead, registrarEvento, telefonosAsesores, fechaYHorario, FERIADOS, guardarEnChat } from './comun.ts'
@@ -159,14 +159,39 @@ export function notaHorario(): { cliente: string; instruccion: string } {
   }
 }
 
+/** Datos del último mensaje de confirmación de Genesys a este contacto (últimas 3 horas). */
+async function datosConfirmados(telefono: string) {
+  const { data: leadId } = await supabase.rpc('lead_de_contacto', { p_contacto: telefono })
+  if (!leadId) return null
+  const { data } = await supabase.from('lead_interacciones').select('contenido')
+    .eq('lead_id', leadId as string).eq('tipo', 'respuesta_bot').ilike('contenido', '%confirma si tus datos%')
+    .gte('created_at', new Date(Date.now() - 3 * 3600_000).toISOString())
+    .order('created_at', { ascending: false }).limit(1).maybeSingle()
+  if (!data?.contenido) return null
+  const datos = datosDeConfirmacion(data.contenido)
+  if (datos.nombre) console.log('[genesys] Registro con datos del mensaje de confirmación:', telefono)
+  return datos.nombre ? datos : null
+}
+
 export async function webhook(cuerpo: Cuerpo): Promise<Respuesta> {
-  const nombre = elegir(cuerpo.Nombres, cuerpo.nombres, cuerpo.Nombre, cuerpo.nombre, cuerpo.name)
-  const dni = normalizarDni(elegir(cuerpo.DNI, cuerpo.dni, cuerpo.Documento, cuerpo.documento))
+  let nombre = elegir(cuerpo.Nombres, cuerpo.nombres, cuerpo.Nombre, cuerpo.nombre, cuerpo.name)
+  let dni = normalizarDni(elegir(cuerpo.DNI, cuerpo.dni, cuerpo.Documento, cuerpo.documento))
   const telefono = normalizarTelefono(
     elegir(cuerpo.from, cuerpo.telefono, cuerpo.Telefono, cuerpo.Celular, cuerpo.celular, cuerpo.phone),
   )
-  const modalidad = elegir(cuerpo.Modalidad, cuerpo.modalidad)
-  const carrera = elegir(cuerpo.Carrera, cuerpo.carrera)
+  let modalidad = elegir(cuerpo.Modalidad, cuerpo.modalidad)
+  let carrera = elegir(cuerpo.Carrera, cuerpo.carrera)
+  // BuilderBot a veces manda las variables sin llenar ("{refsUzHig_Nombres}"): se toman del último
+  // "Confirma si tus datos son correctos" que Genesys le escribió al alumno (el que acaba de aceptar con "Sí")
+  if (!nombre && telefono) {
+    const respaldo = await datosConfirmados(telefono)
+    if (respaldo) {
+      nombre = respaldo.nombre
+      dni ??= respaldo.dni
+      carrera ??= respaldo.carrera
+      modalidad ??= respaldo.modalidad
+    }
+  }
   const consulta = elegir(cuerpo.Consulta, cuerpo.consulta, cuerpo.interes)
   // De dónde es el alumno (texto libre: "Juliaca", "Ilave, Puno"): se traduce a UBIGEO
   const lugar = elegir(cuerpo.Procedencia, cuerpo.procedencia, cuerpo.Ciudad, cuerpo.ciudad, cuerpo.Distrito, cuerpo.distrito, cuerpo.Lugar, cuerpo.lugar)
