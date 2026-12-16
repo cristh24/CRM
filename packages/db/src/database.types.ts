@@ -867,7 +867,7 @@ isOneToOne: false
 { Args: { "p_codigo": string }; Returns: Json
                            },
 "actualizar_puntajes":
-{ Args: Record<PropertyKey, never>; Returns: number
+{ Args: { "p_todos"?: boolean }; Returns: number
                            },
 "aplicar_ausencias":
 { Args: Record<PropertyKey, never>; Returns: undefined

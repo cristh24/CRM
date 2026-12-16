@@ -1,4 +1,4 @@
-// Puntaje de interés del lead (0 a 100): se calcula en la base cada 10 minutos (actualizar_puntajes).
+// Puntaje de interés del lead (0 a 100): se calcula en la base cada 10 minutos para los leads con movimiento y de madrugada para todos (actualizar_puntajes).
 // Se muestra como temperatura con íconos de línea fina (no emojis): frío → tibio → caliente → muy caliente.
 // Trazos tomados de Lucide (licencia ISC).
 
