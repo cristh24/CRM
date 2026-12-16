@@ -378,13 +378,13 @@ isOneToOne: false
                   ]
                 },"lead_interacciones": {
                   Row: {
-                    "adjunto_url": string | null,"autor_id": string | null,"contenido": string | null,"created_at": string,"entregado_at": string | null,"error_entrega": string | null,"error_envio": string | null,"estado_envio": string | null,"id": number,"lead_id": string,"leido_at": string | null,"tipo": Database["public"]['Enums']["interaccion_tipo"],"wamid": string | null
+                    "adjunto_url": string | null,"autor_id": string | null,"contenido": string | null,"created_at": string,"entregado_at": string | null,"error_entrega": string | null,"error_envio": string | null,"estado_envio": string | null,"id": number,"lead_id": string,"leido_at": string | null,"sin_dato": boolean | null,"tipo": Database["public"]['Enums']["interaccion_tipo"],"wamid": string | null
                   }
                   Insert: {
-                    "adjunto_url"?: string | null,"autor_id"?: string | null,"contenido"?: string | null,"created_at"?: string,"entregado_at"?: string | null,"error_entrega"?: string | null,"error_envio"?: string | null,"estado_envio"?: string | null,"id"?: never,"lead_id": string,"leido_at"?: string | null,"tipo": Database["public"]['Enums']["interaccion_tipo"],"wamid"?: string | null
+                    "adjunto_url"?: string | null,"autor_id"?: string | null,"contenido"?: string | null,"created_at"?: string,"entregado_at"?: string | null,"error_entrega"?: string | null,"error_envio"?: string | null,"estado_envio"?: string | null,"id"?: never,"lead_id": string,"leido_at"?: string | null,"sin_dato"?: never,"tipo": Database["public"]['Enums']["interaccion_tipo"],"wamid"?: string | null
                   }
                   Update: {
-                    "adjunto_url"?: string | null,"autor_id"?: string | null,"contenido"?: string | null,"created_at"?: string,"entregado_at"?: string | null,"error_entrega"?: string | null,"error_envio"?: string | null,"estado_envio"?: string | null,"id"?: never,"lead_id"?: string,"leido_at"?: string | null,"tipo"?: Database["public"]['Enums']["interaccion_tipo"],"wamid"?: string | null
+                    "adjunto_url"?: string | null,"autor_id"?: string | null,"contenido"?: string | null,"created_at"?: string,"entregado_at"?: string | null,"error_entrega"?: string | null,"error_envio"?: string | null,"estado_envio"?: string | null,"id"?: never,"lead_id"?: string,"leido_at"?: string | null,"sin_dato"?: never,"tipo"?: Database["public"]['Enums']["interaccion_tipo"],"wamid"?: string | null
                   }
                   Relationships: [
                     {
@@ -939,6 +939,9 @@ isOneToOne: false
                            },
 "carrera_oficial":
 { Args: { "p_texto": string }; Returns: string
+                           },
+"contar_revision_bot":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "conversaciones_iniciadas":
 { Args: { "p_desde"?: string,"p_hasta"?: string }; Returns: {

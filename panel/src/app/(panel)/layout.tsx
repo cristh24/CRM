@@ -26,7 +26,8 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
     supabase.from('leads').select('id', { count: 'exact', head: true }).eq('sin_responder', true),
     contarPendientes(supabase),
     // Respuestas del bot sin revisar (solo para quien administra la base de conocimiento)
-    sesion.puede('conocimiento') ? supabase.rpc('preguntas_sin_respuesta', { p_dias: 30 }) : Promise.resolve({ data: [] }),
+    // (solo cuenta: el detector completo con cada pregunta es para la página Revisión del bot)
+    sesion.puede('conocimiento') ? supabase.rpc('contar_revision_bot') : Promise.resolve({ data: 0 }),
     // Fichas vencidas que BuilderBot aún tiene (hay que pegar el prompt nuevo)
     sesion.puede('conocimiento') ? supabase.rpc('estado_prompt_genesys') : Promise.resolve({ data: null }),
     // Conexión de WhatsApp de Genesys (la guarda el webhook: status.ready / status.disconnect)
@@ -38,7 +39,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
     if (e?.estado === 'desconectado') whatsappCaido = e.desde ?? ''
   } catch { /* sin estado guardado */ }
   const promptVencido = ((estadoPrompt as { vencidas?: unknown[] } | null)?.vencidas ?? []).length
-  const revisionBot = (revision ?? []).filter((p: { revisada: boolean }) => !p.revisada).length
+  const revisionBot = revision ?? 0
   const temaGuardado = ((await cookies()).get(COOKIE_TEMA)?.value ?? TEMA_POR_DEFECTO) as Tema
   // Menú lateral plegado a solo íconos (lo elige cada usuario; más espacio para el chat)
   const menuCompacto = (await cookies()).get(COOKIE_MENU)?.value === '1'
