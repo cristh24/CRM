@@ -55,9 +55,14 @@ export async function GET(request: Request) {
     else if (f('origen')) consulta = consulta.eq('origen_campana', f('origen'))
     if (/^\d+$/.test(f('actividad'))) consulta = consulta.eq('actividad_id', Number(f('actividad')))
     if (/^(\d{2}|\d{4}|\d{6})$/.test(f('ubigeo'))) consulta = consulta.like('ubigeo', `${f('ubigeo')}%`)
-    if (campana) {
+    if (campana?.origen) {
       consulta = consulta.gte('created_at', `${campana.inicio}T00:00:00-05:00`).lte('created_at', `${campana.fin}T23:59:59.999-05:00`)
-      if (campana.origen) consulta = consulta.eq('origen_campana', campana.origen)
+      consulta = consulta.eq('origen_campana', campana.origen)
+    } else if (campana) {
+      consulta = consulta.eq('campana_id', Number(f('campana')))
+    } else if (f('ver') !== 'todas' && !f('q') && !f('actividad') && !f('ubigeo')) {
+      // Por defecto, la campaña actual (una búsqueda, un QR o una procedencia buscan en todas)
+      consulta = consulta.eq('campana_cerrada', false)
     }
     if (/^\d{4}-\d{2}-\d{2}$/.test(f('desde'))) consulta = consulta.gte('created_at', `${f('desde')}T00:00:00-05:00`)
     if (/^\d{4}-\d{2}-\d{2}$/.test(f('hasta'))) consulta = consulta.lte('created_at', `${f('hasta')}T23:59:59.999-05:00`)

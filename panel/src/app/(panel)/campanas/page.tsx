@@ -29,8 +29,10 @@ export default async function PaginaCampanas() {
       <div>
         <h1 className="text-2xl font-semibold">Campañas</h1>
         <p className="text-sm text-slate-500">
-          Cada campaña agrupa los leads registrados entre su fecha de inicio y fin (hora de Lima) y, si tiene origen,
-          solo los que nos conocieron por ese medio. {esAdmin ? 'Todos los leads.' : 'Cifras de tus leads.'}
+          <b>Campañas de admisión</b> (sin origen): cada lead pertenece a una. Al cerrar una campaña, los <b>matriculados se quedan</b> en ella
+          y los demás <b>pasan solos a la siguiente</b>; los de campañas cerradas salen de la vista diaria (Leads, Kanban, Chats y recordatorios)
+          y quedan en su pestaña. <b>Campañas de anuncios</b> (con origen): agrupan por fecha de registro y por cómo nos conocieron.
+          {esAdmin ? ' Todos los leads.' : ' Cifras de tus leads.'}
         </p>
       </div>
 

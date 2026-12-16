@@ -12,7 +12,7 @@ import { VentanaWhatsApp } from '@/components/VentanaWhatsApp'
 import { crearClienteServidor } from '@/lib/supabase/server'
 import { rutaUbigeo } from '@/lib/ubigeos'
 import { UBIGEOS } from '@/lib/ubigeos-servidor'
-import { parametro } from '@/lib/texto'
+import { hoyLima, parametro } from '@/lib/texto'
 
 export const metadata: Metadata = { title: 'Leads' }
 
@@ -30,6 +30,8 @@ export default async function PaginaLeads(props: PageProps<'/leads'>) {
     asesor: parametro(sp.asesor),
     origen: parametro(sp.origen),
     campana: parametro(sp.campana),
+    // "todas": sin separar por campaña (por defecto, solo la campaña actual)
+    ver: parametro(sp.ver) === 'todas' ? 'todas' : '',
     actividad: /^\d+$/.test(parametro(sp.actividad)) ? parametro(sp.actividad) : '',
     // Procedencia (desde el reporte): UBIGEO de 2 (departamento), 4 (provincia) o 6 dígitos (distrito)
     ubigeo: /^(\d{2}|\d{4}|\d{6})$/.test(parametro(sp.ubigeo)) ? parametro(sp.ubigeo) : '',
@@ -69,17 +71,24 @@ export default async function PaginaLeads(props: PageProps<'/leads'>) {
   else if (filtros.origen) consulta = consulta.eq('origen_campana', filtros.origen)
   if (filtros.actividad) consulta = consulta.eq('actividad_id', Number(filtros.actividad))
   if (filtros.ubigeo) consulta = consulta.like('ubigeo', `${filtros.ubigeo}%`)
-  // Campaña: sus fechas y, si tiene, su origen
-  if (campana) {
+  // Campaña de admisión (sin origen): la campaña del lead (los no matriculados pasan solos a la siguiente).
+  // Campaña de anuncios (con origen): por fecha de registro y origen.
+  if (campana?.origen) {
     consulta = consulta.gte('created_at', `${campana.inicio}T00:00:00-05:00`).lte('created_at', `${campana.fin}T23:59:59.999-05:00`)
-    if (campana.origen) consulta = consulta.eq('origen_campana', campana.origen)
+    consulta = consulta.eq('origen_campana', campana.origen)
+  } else if (campana) {
+    consulta = consulta.eq('campana_id', campana.id)
   }
+  // Por defecto, solo la campaña actual. Una búsqueda, un QR o una procedencia buscan en todas.
+  const buscaEnTodas = !!(filtros.q || filtros.actividad || filtros.ubigeo)
+  const soloActual = !campana && filtros.ver !== 'todas' && !buscaEnTodas
+  if (soloActual) consulta = consulta.eq('campana_cerrada', false)
   // Fechas en hora de Lima (UTC-5)
   if (/^\d{4}-\d{2}-\d{2}$/.test(filtros.desde)) consulta = consulta.gte('created_at', `${filtros.desde}T00:00:00-05:00`)
   if (/^\d{4}-\d{2}-\d{2}$/.test(filtros.hasta)) consulta = consulta.lte('created_at', `${filtros.hasta}T23:59:59.999-05:00`)
 
   const desde = (pagina - 1) * POR_PAGINA
-  const [{ data: leads, count, error }, { data: carreras }, { data: convocatorias }, { data: asesores }] = await Promise.all([
+  const [{ data: leads, count, error }, { data: carreras }, { data: convocatorias }, { data: asesores }, { data: deCerradas }] = await Promise.all([
     // Por defecto, los últimos asignados o reasignados arriba ('mensaje': los que escribieron último)
     (filtros.orden === 'interes' ? consulta.order('puntaje', { ascending: false }).order('ultimo_contacto', { ascending: false })
       : filtros.orden === 'mensaje' ? consulta.order('ultimo_contacto', { ascending: false })
@@ -90,7 +99,22 @@ export default async function PaginaLeads(props: PageProps<'/leads'>) {
     esAdmin || puede('asignar')
       ? supabase.from('asesores').select('id, nombre').or('rol.eq.asesor,activo.eq.true').is('eliminado_at', null).order('nombre')
       : Promise.resolve({ data: [] as { id: string; nombre: string }[] }),
+    // Cuántos hay en cada campaña cerrada (para sus pestañas)
+    supabase.from('leads').select('campana_id').eq('campana_cerrada', true).limit(10000),
   ])
+
+  // Pestañas por campaña de admisión: la actual, cada campaña cerrada (con sus leads) y todas
+  const hoy = hoyLima()
+  const deAdmision = (campanas ?? []).filter((c) => !c.origen && c.activa)
+  const campanaActual = [...deAdmision].filter((c) => c.fin >= hoy).sort((a, b) => a.inicio.localeCompare(b.inicio))[0]
+  const enCerrada = new Map<number, number>()
+  for (const l of deCerradas ?? []) if (l.campana_id) enCerrada.set(l.campana_id, (enCerrada.get(l.campana_id) ?? 0) + 1)
+  const cerradas = deAdmision.filter((c) => c.fin < hoy && enCerrada.get(c.id))
+  const enlaceCampana = (cambios: { campana?: string; ver?: string }) => {
+    const p = new URLSearchParams(Object.entries({ ...filtros, campana: '', ver: '', ...cambios }).filter(([, v]) => v))
+    return `/leads?${p.toString()}` as `/leads?${string}`
+  }
+  const pestana = (activa: boolean) => `shrink-0 border-r border-slate-300 px-3 py-1.5 whitespace-nowrap last:border-r-0 ${activa ? 'bg-marca-600 text-white' : 'bg-superficie text-slate-700 hover:bg-slate-50'}`
 
   // Leads que llegaron a su asesor actual por un cambio (reasignación, reparto o a mano): dice "Reasignado"
   const { data: movidos } = leads?.length
@@ -165,6 +189,32 @@ export default async function PaginaLeads(props: PageProps<'/leads'>) {
           {puede('registrar') && <Link href="/leads/nuevo" className="boton max-md:hidden">+ Registrar lead</Link>}
         </div>
       </div>
+
+      {/* Pestañas por campaña: los de una campaña cerrada (ej. los que ya ingresaron) quedan aparte */}
+      {deAdmision.length > 0 && (
+        <div className="space-y-1">
+          <nav className="flex max-w-full overflow-x-auto rounded-lg border border-slate-300 text-sm" aria-label="Campañas">
+            <Link href={enlaceCampana({})} className={pestana(soloActual)}>
+              📣 Campaña actual{campanaActual ? `: ${campanaActual.nombre}` : ''}{soloActual ? ` · ${total}` : ''}
+            </Link>
+            {cerradas.map((c) => (
+              <Link key={c.id} href={enlaceCampana({ campana: String(c.id) })} className={pestana(campana?.id === c.id)}>
+                🗄️ {c.nombre} · cerrada <span className="opacity-70">{enCerrada.get(c.id)}</span>
+              </Link>
+            ))}
+            <Link href={enlaceCampana({ ver: 'todas' })} className={pestana(!soloActual && !campana)}>Todas</Link>
+          </nav>
+          {buscaEnTodas && !campana && filtros.ver !== 'todas' && (
+            <p className="text-xs text-slate-500">Buscando en todas las campañas.</p>
+          )}
+          {campana && !campana.origen && campana.fin < hoy && (
+            <p className="text-xs text-slate-500">
+              Campaña cerrada: aquí quedan los matriculados y los que no siguieron. Los demás pasaron solos a la campaña actual.
+              Si alguno vuelve a escribir (y no está matriculado), pasa a la campaña actual.
+            </p>
+          )}
+        </div>
+      )}
 
       <form className="tarjeta p-3 sm:p-4">
         <FiltrosAvanzados
@@ -242,6 +292,7 @@ export default async function PaginaLeads(props: PageProps<'/leads'>) {
           </div>
         </FiltrosAvanzados>
         {actividad && <input type="hidden" name="actividad" value={actividad.id} />}
+        {filtros.ver && <input type="hidden" name="ver" value={filtros.ver} />}
         {filtros.ubigeo && <input type="hidden" name="ubigeo" value={filtros.ubigeo} />}
 
         {/* Filtros aplicados: se ven de un vistazo y se quitan con ✕ */}

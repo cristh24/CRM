@@ -87,7 +87,7 @@ export async function FichaLead({ id, seccion }: { id: string; seccion: 'leads' 
       .or(`asesor_id.is.null,asesor_id.eq.${perfil.id}`).order('orden').order('titulo'),
     supabase.from('respuestas_ocultas').select('respuesta_id').eq('asesor_id', perfil.id),
     puede('chats')
-      ? deLaVista(supabase.from('leads').select(camposBandeja).not('ultimo_mensaje_at', 'is', null)).order('ultimo_mensaje_at', { ascending: false }).limit(80)
+      ? deLaVista(supabase.from('leads').select(camposBandeja).not('ultimo_mensaje_at', 'is', null).or('campana_cerrada.eq.false,sin_responder.eq.true')).order('ultimo_mensaje_at', { ascending: false }).limit(80)
       : Promise.resolve({ data: [] }),
     puede('chats')
       ? deLaVista(supabase.from('leads').select(camposBandeja).eq('sin_responder', true)).order('ultimo_mensaje_at', { ascending: false }).limit(100)

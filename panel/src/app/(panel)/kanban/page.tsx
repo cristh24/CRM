@@ -26,6 +26,8 @@ export default async function PaginaKanban(props: PageProps<'/kanban'>) {
     .from('leads')
     .select('id, nombre, telefono, carrera_interes, modalidad, programa, estado, updated_at, asesor:asesores!leads_asesor_id_fkey(nombre)')
     .in('estado', [...estados])
+    // Solo la campaña actual: los de campañas cerradas (ej. matriculados de la anterior) están en Leads, en su pestaña
+    .eq('campana_cerrada', false)
   if (esAdmin && asesor) consulta = consulta.eq('asesor_id', asesor)
   if (convocatoria) consulta = consulta.eq('convocatoria', convocatoria)
 

@@ -11,6 +11,9 @@ import { VistaChats } from './VistaChats'
 import { VentanaWhatsApp } from '@/components/VentanaWhatsApp'
 import { ahoraMs } from '@/lib/texto'
 
+// Campaña actual, más los de campañas cerradas que escribieron y esperan respuesta (para no dejarlos sin contestar)
+const SOLO_CAMPANA_ACTUAL = 'campana_cerrada.eq.false,sin_responder.eq.true'
+
 export const metadata: Metadata = { title: 'Chats' }
 
 const LIMITE = 100
@@ -35,7 +38,7 @@ export default async function PaginaChats(props: PageProps<'/chats'>) {
   // En el celular (o con ?lista) se queda en la lista.
   const esCelular = /Mobi|Android|iPhone|iPad|iPod/i.test((await headers()).get('user-agent') ?? '')
   if (!esCelular && !('lista' in sp)) {
-    let masReciente = supabase.from('leads').select('id').not('ultimo_mensaje_at', 'is', null)
+    let masReciente = supabase.from('leads').select('id').not('ultimo_mensaje_at', 'is', null).or(SOLO_CAMPANA_ACTUAL)
     if (soloSinResponder) masReciente = masReciente.eq('sin_responder', true)
     if (asesorFiltro) masReciente = masReciente.eq('asesor_id', asesorFiltro)
     const { data: ultimo } = await masReciente.order('ultimo_mensaje_at', { ascending: false }).limit(1).maybeSingle()
@@ -46,6 +49,7 @@ export default async function PaginaChats(props: PageProps<'/chats'>) {
     .from('leads')
     .select('id, nombre, telefono, estado, ultimo_mensaje_texto, ultimo_mensaje_at, ultimo_mensaje_lead_at, ultima_respuesta_at, sin_responder, asesor:asesores!leads_asesor_id_fkey(nombre)')
     .not('ultimo_mensaje_at', 'is', null)
+    .or(SOLO_CAMPANA_ACTUAL)
   if (soloSinResponder) consulta = consulta.eq('sin_responder', true)
   if (asesorFiltro) consulta = consulta.eq('asesor_id', asesorFiltro)
   let conteo = supabase.from('leads').select('id', { count: 'exact', head: true }).eq('sin_responder', true)

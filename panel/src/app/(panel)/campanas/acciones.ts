@@ -16,7 +16,15 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/
 function refrescar() {
   revalidatePath('/campanas')
   revalidatePath('/leads')
+  revalidatePath('/kanban')
+  revalidatePath('/chats')
   revalidatePath('/dashboard')
+}
+
+/** Las campañas sin origen son de admisión: al cambiarlas se vuelve a clasificar a los leads (pasan a la
+ *  campaña actual los no matriculados de campañas cerradas). Si falla, lo hace igual el cron de la madrugada. */
+async function clasificar(supabase: Awaited<ReturnType<typeof crearClienteServidor>>) {
+  await supabase.rpc('clasificar_leads_por_campana')
 }
 
 export async function guardarCampana(id: number | null, _previo: Resultado, formData: FormData): Promise<Resultado> {
@@ -37,6 +45,7 @@ export async function guardarCampana(id: number | null, _previo: Resultado, form
     ? await supabase.from('campanas').update(datos).eq('id', id)
     : await supabase.from('campanas').insert(datos)
   if (error) return { error: mensajeError(error) }
+  await clasificar(supabase)
   refrescar()
   return { ok: id ? 'Campaña actualizada.' : 'Campaña creada.' }
 }
@@ -46,6 +55,7 @@ export async function cambiarActiva(id: number, activa: boolean): Promise<Result
   const supabase = await crearClienteServidor()
   const { error } = await supabase.from('campanas').update({ activa }).eq('id', id)
   if (error) return { error: mensajeError(error) }
+  await clasificar(supabase)
   refrescar()
   return { ok: activa ? 'Activada.' : 'Archivada.' }
 }
@@ -56,6 +66,7 @@ export async function eliminarCampana(id: number): Promise<Resultado> {
   const supabase = await crearClienteServidor()
   const { error } = await supabase.from('campanas').delete().eq('id', id)
   if (error) return { error: mensajeError(error) }
+  await clasificar(supabase)
   refrescar()
   return { ok: 'Eliminada.' }
 }
