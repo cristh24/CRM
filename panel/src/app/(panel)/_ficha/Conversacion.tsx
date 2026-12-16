@@ -4,7 +4,7 @@
 // Las piezas están en ./chat: tiempo real (useMensajesEnVivo), cada mensaje (Burbuja),
 // respuestas rápidas (PanelRespuestas) y utilidades de formato.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { comprimirImagen } from '@/lib/imagen'
+import { comprimirImagen, huellaArchivo } from '@/lib/imagen'
 import { crearClienteNavegador } from '@/lib/supabase/client'
 import { BarraVentana, VentanaWhatsApp, ventanaCerrada } from '@/components/VentanaWhatsApp'
 import { useConfirmar } from '@/components/Confirmacion'
@@ -193,14 +193,20 @@ export function Conversacion(
       // Fotos grandes: se reducen a la calidad de WhatsApp antes de subirlas (ocupan menos espacio)
       adjunto = await comprimirImagen(adjunto)
       const extension = adjunto.type === 'application/pdf' ? 'pdf' : adjunto.type.split('/')[1] === 'jpeg' ? 'jpg' : adjunto.type.split('/')[1]
-      const ruta = `${leadId}/${crypto.randomUUID()}.${extension}`
-      const subida = await supabase.storage.from('chat-envios').upload(ruta, adjunto, { contentType: adjunto.type })
-      if (subida.error) {
-        setError('No se pudo subir el archivo. Intenta de nuevo.')
-        setEnviando(false)
-        return
-      }
+      // Mismo archivo, mismo nombre (su huella): el folleto que se manda a muchos alumnos se guarda una sola vez
+      const huella = await huellaArchivo(adjunto)
+      const ruta = `comun/${huella}.${extension}`
       adjuntoUrl = supabase.storage.from('chat-envios').getPublicUrl(ruta).data.publicUrl
+      const yaExiste = await fetch(adjuntoUrl, { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok).catch(() => false)
+      if (!yaExiste) {
+        const subida = await supabase.storage.from('chat-envios').upload(ruta, adjunto, { contentType: adjunto.type })
+        // Otro asesor lo subió justo antes: sirve igual
+        if (subida.error && !/exist|duplicate/i.test(subida.error.message)) {
+          setError('No se pudo subir el archivo. Intenta de nuevo.')
+          setEnviando(false)
+          return
+        }
+      }
     }
     const { data, error: fallo } = await supabase.functions.invoke('chat', { body: { lead_id: leadId, texto: limpio, adjunto_url: adjuntoUrl } })
     let respuesta = data as { ok?: boolean; error?: string; mensaje?: MensajeChat } | null

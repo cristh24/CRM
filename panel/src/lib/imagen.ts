@@ -34,3 +34,9 @@ export async function comprimirImagen(archivo: File): Promise<File> {
     return archivo
   }
 }
+
+/** Huella SHA-256 del archivo (64 caracteres hex): el mismo archivo siempre da la misma. */
+export async function huellaArchivo(archivo: Blob): Promise<string> {
+  const resumen = await crypto.subtle.digest('SHA-256', await archivo.arrayBuffer())
+  return Array.from(new Uint8Array(resumen), (b) => b.toString(16).padStart(2, '0')).join('')
+}
