@@ -666,6 +666,17 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"respuestas_campanas": {
+                  Row: {
+                    "created_at": string,"desde": string | null,"hasta": string,"id": number,"nombre": string
+                  }
+                  Insert: {
+                    "created_at"?: string,"desde"?: string | null,"hasta": string,"id"?: never,"nombre": string
+                  }
+                  Update: {
+                    "created_at"?: string,"desde"?: string | null,"hasta"?: string,"id"?: never,"nombre"?: string
+                  }
+                  Relationships: []
                 },"respuestas_ocultas": {
                   Row: {
                     "asesor_id": string,"respuesta_id": number
@@ -699,13 +710,13 @@ isOneToOne: false
                   ]
                 },"respuestas_rapidas": {
                   Row: {
-                    "activa": boolean,"asesor_id": string | null,"categoria": string,"contenido": string,"created_at": string,"id": number,"orden": number,"titulo": string
+                    "activa": boolean,"asesor_id": string | null,"campana_id": number | null,"categoria": string,"contenido": string,"created_at": string,"id": number,"orden": number,"titulo": string
                   }
                   Insert: {
-                    "activa"?: boolean,"asesor_id"?: string | null,"categoria"?: string,"contenido": string,"created_at"?: string,"id"?: never,"orden"?: number,"titulo": string
+                    "activa"?: boolean,"asesor_id"?: string | null,"campana_id"?: number | null,"categoria"?: string,"contenido": string,"created_at"?: string,"id"?: never,"orden"?: number,"titulo": string
                   }
                   Update: {
-                    "activa"?: boolean,"asesor_id"?: string | null,"categoria"?: string,"contenido"?: string,"created_at"?: string,"id"?: never,"orden"?: number,"titulo"?: string
+                    "activa"?: boolean,"asesor_id"?: string | null,"campana_id"?: number | null,"categoria"?: string,"contenido"?: string,"created_at"?: string,"id"?: never,"orden"?: number,"titulo"?: string
                   }
                   Relationships: [
                     {
@@ -720,6 +731,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "vista_leads_por_asesor"
       referencedColumns: ["asesor_id"]
+    },{
+      foreignKeyName: "respuestas_rapidas_campana_id_fkey"
+      columns: ["campana_id"]
+isOneToOne: false
+      referencedRelation: "respuestas_campanas"
+      referencedColumns: ["id"]
     }
                   ]
                 },"revision_bot": {

@@ -22,3 +22,21 @@ export function agruparPorCategoria<T extends { categoria?: string | null }>(lis
     .map((categoria) => ({ categoria, items: lista.filter((r) => categoriaRespuesta(r.categoria).clave === categoria.clave) }))
     .filter((g) => g.items.length)
 }
+
+// Campañas de las respuestas rápidas: una respuesta sin campaña es permanente; con campaña solo sale
+// en el chat entre "desde" y "hasta" (hora de Lima). Al terminar queda archivada, no se borra.
+export interface CampanaDeRespuestas { id: number; nombre: string; desde: string | null; hasta: string }
+
+export type EstadoCampana = 'vigente' | 'proxima' | 'terminada'
+
+/** hoy = "AAAA-MM-DD" de Lima. */
+export function estadoCampana(c: Pick<CampanaDeRespuestas, 'desde' | 'hasta'>, hoy: string): EstadoCampana {
+  if (c.hasta < hoy) return 'terminada'
+  if (c.desde && c.desde > hoy) return 'proxima'
+  return 'vigente'
+}
+
+/** ¿Sale en el chat? Las permanentes siempre; las de campaña solo mientras está vigente. */
+export function saleEnChat(campana: Pick<CampanaDeRespuestas, 'desde' | 'hasta'> | null | undefined, hoy: string): boolean {
+  return !campana || estadoCampana(campana, hoy) === 'vigente'
+}

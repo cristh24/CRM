@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { asesorDeLaVista, COOKIE_BANDEJA, COOKIE_DETALLES, leerPreferencia } from '@/lib/bandeja'
 import { CasillaDetalles } from './CasillaDetalles'
-import { CARRERAS_OFERTADAS, carreraParecida, ETIQUETAS_FUENTE, type Fuente, type InteraccionTipo } from '@crm/db'
+import { CARRERAS_OFERTADAS, carreraParecida, ETIQUETAS_FUENTE, saleEnChat, type Fuente, type InteraccionTipo } from '@crm/db'
 import { InsigniaEstado } from '@/components/InsigniaEstado'
 import { PuntajeInteres } from '@/components/PuntajeInteres'
 import { fechaHora, haceCuanto } from '@/lib/formato'
@@ -25,7 +25,7 @@ import { BotonesTarea, FormularioTarea } from '@/components/Tareas'
 import { rutaUbigeo, textoProcedencia } from '@/lib/ubigeos'
 import { NotaSistema } from './NotaSistema'
 import { UBIGEOS } from '@/lib/ubigeos-servidor'
-import { ahoraMs } from '@/lib/texto'
+import { ahoraMs, hoyLima } from '@/lib/texto'
 
 /** Sugerencias de carrera al editar los datos (presencial, campus Juliaca) */
 const CARRERAS_EDITAR = [...CARRERAS_OFERTADAS]
@@ -83,7 +83,7 @@ export async function FichaLead({ id, seccion }: { id: string; seccion: 'leads' 
       : Promise.resolve({ data: [] as { id: string; nombre: string; activo: boolean }[] }),
     supabase.from('tareas').select('id, titulo, vence_at').eq('lead_id', id).is('completada_at', null).order('vence_at'),
     // Respuestas rápidas del chat: las "para todos" y las personales mías, menos las que elegí no usar
-    supabase.from('respuestas_rapidas').select('id, titulo, contenido, asesor_id, categoria').eq('activa', true)
+    supabase.from('respuestas_rapidas').select('id, titulo, contenido, asesor_id, categoria, campana:respuestas_campanas(id, nombre, desde, hasta)').eq('activa', true)
       .or(`asesor_id.is.null,asesor_id.eq.${perfil.id}`).order('orden').order('titulo'),
     supabase.from('respuestas_ocultas').select('respuesta_id').eq('asesor_id', perfil.id),
     puede('chats')
@@ -127,9 +127,13 @@ export async function FichaLead({ id, seccion }: { id: string; seccion: 'leads' 
       etiqueta: etiquetaApoyo.get(c.id) ?? (recienAsignado(c) ? (c.reasignaciones ? '🔁 Reasignado' : '📌 Asignado') : undefined),
     }))
   const noUsa = new Set((ocultas ?? []).map((o) => o.respuesta_id))
-  // Las personales primero
-  const respuestas = (todasRespuestas ?? []).filter((r) => !noUsa.has(r.id))
-    .map((r) => ({ id: r.id, titulo: r.titulo, contenido: r.contenido, personal: r.asesor_id !== null, categoria: r.categoria }))
+  // Las personales primero; las de una campaña solo mientras está vigente (después quedan archivadas)
+  const hoy = hoyLima()
+  const respuestas = (todasRespuestas ?? []).filter((r) => !noUsa.has(r.id) && saleEnChat(r.campana, hoy))
+    .map((r) => ({
+      id: r.id, titulo: r.titulo, contenido: r.contenido, personal: r.asesor_id !== null, categoria: r.categoria,
+      campana: r.campana ? { id: r.campana.id, nombre: r.campana.nombre, hasta: r.campana.hasta } : null,
+    }))
     .sort((a, b) => Number(b.personal) - Number(a.personal))
   // Asesor de apoyo (atendió en persona al lead de otro): ve la ficha y el chat, el lead sigue siendo del otro
   let lead = propio

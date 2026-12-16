@@ -1,11 +1,35 @@
-// Respuestas rápidas del chat: el panel ⚡ (por categoría y con buscador) y las sugerencias del atajo "/".
+// Respuestas rápidas del chat: el panel ⚡ (por campaña vigente, por categoría y con buscador) y las sugerencias del atajo "/".
 import { agruparPorCategoria, CATEGORIAS_RESPUESTA, categoriaRespuesta } from '@crm/db'
 import { buscarRespuestas, type RespuestaChat } from './utilidades'
+
+/** "2027-02-08" -> "08/02" */
+const fechaDia = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`
+
+/** Grupos del panel: primero cada campaña vigente, después las permanentes por categoría. */
+function agrupar(lista: RespuestaChat[]): { clave: string; titulo: string; items: RespuestaChat[] }[] {
+  const campanas = new Map<number, { nombre: string; hasta: string; items: RespuestaChat[] }>()
+  for (const r of lista) {
+    if (!r.campana) continue
+    const g = campanas.get(r.campana.id) ?? { nombre: r.campana.nombre, hasta: r.campana.hasta, items: [] }
+    g.items.push(r)
+    campanas.set(r.campana.id, g)
+  }
+  return [
+    ...[...campanas.entries()].sort((a, b) => a[1].hasta.localeCompare(b[1].hasta))
+      .map(([id, g]) => ({ clave: `c:${id}`, titulo: `🗓️ ${g.nombre} · hasta el ${fechaDia(g.hasta)}`, items: g.items })),
+    ...agruparPorCategoria(lista.filter((r) => !r.campana))
+      .map((g) => ({ clave: g.categoria.clave, titulo: `${g.categoria.icono} ${g.categoria.nombre}`, items: g.items })),
+  ]
+}
 
 function Opcion({ rr }: { rr: RespuestaChat }) {
   return (
     <>
-      <span className="text-sm font-medium text-slate-800">{rr.titulo}{rr.personal && <span className="ml-1.5 rounded bg-violet-100 px-1 py-px text-[10px] font-medium text-violet-700">👤 personal</span>}</span>
+      <span className="text-sm font-medium text-slate-800">
+        {rr.titulo}
+        {rr.personal && <span className="ml-1.5 rounded bg-violet-100 px-1 py-px text-[10px] font-medium text-violet-700">👤 personal</span>}
+        {rr.campana && <span className="ml-1.5 rounded bg-amber-100 px-1 py-px text-[10px] font-medium text-amber-800">🗓️ hasta el {fechaDia(rr.campana.hasta)}</span>}
+      </span>
       <span className="block truncate text-xs text-slate-500">{rr.contenido}</span>
     </>
   )
@@ -39,8 +63,9 @@ export function SugerenciasAtajo({ buscado, sugeridas, indice, alUsar, alSeñala
   )
 }
 
-/** Panel ⚡: buscador, pestañas por categoría y la lista agrupada. El filtro elegido lo guarda quien lo usa. */
-export function PanelRespuestas({ respuestas, categoria, buscar, alCambiarCategoria, alBuscar, alUsar }: {
+/** Panel ⚡: buscador, pestañas (campañas vigentes y categorías) y la lista agrupada. El filtro elegido lo guarda quien lo usa.
+ *  categoria = "" (todas), la clave de una categoría o "c:<id>" de una campaña. */
+export function PanelRespuestas({ respuestas, categoria: elegida, buscar, alCambiarCategoria, alBuscar, alUsar }: {
   respuestas: RespuestaChat[]
   categoria: string
   buscar: string
@@ -55,8 +80,18 @@ export function PanelRespuestas({ respuestas, categoria, buscar, alCambiarCatego
       </div>
     )
   }
-  const enPanel = buscarRespuestas(respuestas, buscar).filter((r) => !categoria || categoriaRespuesta(r.categoria).clave === categoria)
-  const pestanas = [{ clave: '', nombre: 'Todas', icono: '' }, ...CATEGORIAS_RESPUESTA.filter((c) => respuestas.some((r) => categoriaRespuesta(r.categoria).clave === c.clave))]
+  const campanas = [...new Map(respuestas.filter((r) => r.campana).map((r) => [r.campana!.id, r.campana!])).values()]
+    .sort((a, b) => a.hasta.localeCompare(b.hasta))
+  const pestanas = [
+    { clave: '', nombre: 'Todas', icono: '' },
+    ...campanas.map((c) => ({ clave: `c:${c.id}`, nombre: c.nombre, icono: '🗓️' })),
+    ...CATEGORIAS_RESPUESTA.filter((c) => respuestas.some((r) => categoriaRespuesta(r.categoria).clave === c.clave)),
+  ]
+  // Si la campaña elegida ya terminó (o el filtro guardado no existe), vuelve a "Todas"
+  const categoria = pestanas.some((p) => p.clave === elegida) ? elegida : ''
+  const deCampana = (r: RespuestaChat) => (r.campana ? `c:${r.campana.id}` : '')
+  const enPanel = buscarRespuestas(respuestas, buscar)
+    .filter((r) => !categoria || (categoria.startsWith('c:') ? deCampana(r) === categoria : categoriaRespuesta(r.categoria).clave === categoria))
   return (
     <div className="border-t border-slate-200 bg-slate-50">
       <div className="space-y-1.5 border-b border-slate-200 p-2">
@@ -68,7 +103,7 @@ export function PanelRespuestas({ respuestas, categoria, buscar, alCambiarCatego
           {pestanas.map((c) => (
             <button
               key={c.clave || 'todas'} type="button" role="tab" aria-selected={categoria === c.clave} onClick={() => alCambiarCategoria(c.clave)}
-              className={`shrink-0 rounded-full border px-2.5 py-0.5 whitespace-nowrap ${categoria === c.clave ? 'border-marca-600 bg-marca-600 text-white' : 'border-slate-300 bg-superficie text-slate-700 hover:bg-slate-100'}`}
+              className={`shrink-0 rounded-full border px-2.5 py-0.5 whitespace-nowrap ${categoria === c.clave ? 'border-marca-600 bg-marca-600 text-white' : c.clave.startsWith('c:') ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100' : 'border-slate-300 bg-superficie text-slate-700 hover:bg-slate-100'}`}
             >
               {c.icono} {c.nombre}
             </button>
@@ -76,10 +111,10 @@ export function PanelRespuestas({ respuestas, categoria, buscar, alCambiarCatego
         </div>
       </div>
       <div className="max-h-64 overflow-y-auto p-1">
-        {agruparPorCategoria(enPanel).map((g) => (
-          <div key={g.categoria.clave}>
+        {(categoria ? [{ clave: categoria, titulo: '', items: enPanel }] : agrupar(enPanel)).map((g) => (
+          <div key={g.clave}>
             {!categoria && (
-              <p className="sticky top-0 z-10 bg-slate-50 px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">{g.categoria.icono} {g.categoria.nombre}</p>
+              <p className="sticky top-0 z-10 bg-slate-50 px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">{g.titulo}</p>
             )}
             {g.items.map((rr) => (
               <button

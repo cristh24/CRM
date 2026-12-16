@@ -4,8 +4,11 @@ import { diaLima, paraBuscar } from '@/lib/texto'
 
 export type MensajeChat = LeadInteraccion & { autor_nombre?: string | null }
 
-/** Respuesta rápida tal como llega al chat (con la marca de personal y su categoría). */
-export interface RespuestaChat { id: number; titulo: string; contenido: string; personal?: boolean; categoria?: string | null }
+/** Respuesta rápida tal como llega al chat (con la marca de personal, su categoría y su campaña vigente). */
+export interface RespuestaChat {
+  id: number; titulo: string; contenido: string; personal?: boolean; categoria?: string | null
+  campana?: { id: number; nombre: string; hasta: string } | null
+}
 
 /** Pantalla táctil (celular): Enter hace salto de línea y se envía con el botón */
 export const TACTIL = '(pointer: coarse)'

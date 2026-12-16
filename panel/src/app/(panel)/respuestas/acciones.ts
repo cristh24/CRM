@@ -28,13 +28,15 @@ function datos(formData: FormData) {
   const para = String(formData.get('para') ?? '')
   const elegida = String(formData.get('categoria') ?? '')
   const categoria = CATEGORIAS_RESPUESTA.some((c) => c.clave === elegida) ? elegida : 'otros'
-  return { titulo, contenido, orden, para, categoria }
+  // Sin campaña = permanente
+  const campanaId = Number.parseInt(String(formData.get('campana') ?? ''), 10) || null
+  return { titulo, contenido, orden, para, categoria, campanaId }
 }
 
 /** "para" = 'todos' o el id del asesor dueño. Sin el permiso "respuestas" siempre es personal propia. */
 export async function guardarRespuesta(id: number | null, _previo: Resultado, formData: FormData): Promise<Resultado> {
   const { perfil, puede } = await exigirPermiso('chats')
-  const { titulo, contenido, orden, para, categoria } = datos(formData)
+  const { titulo, contenido, orden, para, categoria, campanaId } = datos(formData)
   if (!titulo || !contenido) return { error: 'Título y mensaje son obligatorios.' }
   if (titulo.length > 80) return { error: 'El título admite máximo 80 caracteres.' }
   if (contenido.length > 1500) return { error: 'El mensaje admite máximo 1500 caracteres.' }
@@ -47,8 +49,8 @@ export async function guardarRespuesta(id: number | null, _previo: Resultado, fo
 
   const supabase = await crearClienteServidor()
   const { data, error } = id
-    ? await supabase.from('respuestas_rapidas').update({ titulo, contenido, orden, categoria, asesor_id: asesorId }).eq('id', id).select('id')
-    : await supabase.from('respuestas_rapidas').insert({ titulo, contenido, orden, categoria, asesor_id: asesorId }).select('id')
+    ? await supabase.from('respuestas_rapidas').update({ titulo, contenido, orden, categoria, campana_id: campanaId, asesor_id: asesorId }).eq('id', id).select('id')
+    : await supabase.from('respuestas_rapidas').insert({ titulo, contenido, orden, categoria, campana_id: campanaId, asesor_id: asesorId }).select('id')
   if (error) return { error: mensajeError(error) }
   if (!data.length) return { error: 'No puedes modificar esta respuesta.' }
   refrescar()
@@ -96,4 +98,48 @@ export async function eliminarRespuesta(id: number): Promise<Resultado> {
   if (!data.length) return { error: 'No puedes eliminar esta respuesta.' }
   refrescar()
   return { ok: 'Eliminada.' }
+}
+
+const FECHA = /^d{4}-d{2}-d{2}$/
+
+/** Campañas de las respuestas (solo con el permiso "respuestas"): fuera de sus fechas, sus respuestas no salen en el chat. */
+export async function guardarCampana(id: number | null, _previo: Resultado, formData: FormData): Promise<Resultado> {
+  await exigirPermiso('respuestas')
+  const nombre = String(formData.get('nombre') ?? '').trim()
+  const desde = String(formData.get('desde') ?? '')
+  const hasta = String(formData.get('hasta') ?? '')
+  if (!nombre || nombre.length > 60) return { error: 'Ponle un nombre (máximo 60 caracteres).' }
+  if (!FECHA.test(hasta)) return { error: 'Elige hasta qué fecha está vigente.' }
+  if (desde && !FECHA.test(desde)) return { error: 'La fecha «desde» no es válida.' }
+  if (desde && desde > hasta) return { error: 'La fecha «desde» no puede ser después de «hasta».' }
+  const fila = { nombre, desde: desde || null, hasta }
+  const supabase = await crearClienteServidor()
+  const { error } = id
+    ? await supabase.from('respuestas_campanas').update(fila).eq('id', id)
+    : await supabase.from('respuestas_campanas').insert(fila)
+  if (error) return { error: mensajeError(error) }
+  refrescar()
+  return { ok: id ? 'Campaña actualizada.' : 'Campaña creada. Ahora elige esta campaña en sus respuestas.' }
+}
+
+/** Quita la campaña: sus respuestas NO se borran, pasan a ser permanentes. */
+export async function eliminarCampana(id: number): Promise<Resultado> {
+  await exigirPermiso('respuestas')
+  const supabase = await crearClienteServidor()
+  const { error } = await supabase.from('respuestas_campanas').delete().eq('id', id)
+  if (error) return { error: mensajeError(error) }
+  refrescar()
+  return { ok: 'Campaña eliminada.' }
+}
+
+/** Archiva de una vez todas las respuestas de una campaña terminada que ya no se van a reutilizar. */
+export async function eliminarRespuestasDeCampana(id: number): Promise<Resultado> {
+  await exigirPermiso('respuestas')
+  const supabase = await crearClienteServidor()
+  const { error: e1 } = await supabase.from('respuestas_rapidas').delete().eq('campana_id', id)
+  if (e1) return { error: mensajeError(e1) }
+  const { error: e2 } = await supabase.from('respuestas_campanas').delete().eq('id', id)
+  if (e2) return { error: mensajeError(e2) }
+  refrescar()
+  return { ok: 'Campaña y sus respuestas eliminadas.' }
 }
