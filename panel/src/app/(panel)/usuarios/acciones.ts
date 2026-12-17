@@ -5,7 +5,8 @@
 // verifican es_admin), así el panel nunca necesita la service_role key.
 import { revalidatePath } from 'next/cache'
 import { mensajeError } from '@/lib/formato'
-import { exigirPermiso } from '@/lib/sesion'
+import { exigirPermiso, exigirSuperadmin } from '@/lib/sesion'
+import { PERMISOS_ADMIN, PERMISOS_ASESOR, TIPOS_USUARIO, type TipoUsuario } from '@crm/db'
 import { crearClienteServidor } from '@/lib/supabase/server'
 
 export interface Resultado {
@@ -25,10 +26,13 @@ function listaCarreras(valor: string): string[] {
 
 /** Nuevo asesor (y opcionalmente su cuenta del panel). */
 export async function crearAsesor(_previo: Resultado, formData: FormData): Promise<Resultado> {
-  await exigirPermiso('usuarios')
+  const { superadmin: soySuperadmin } = await exigirPermiso('usuarios')
   const texto = (campo: string) => String(formData.get(campo) ?? '').trim()
   const nombre = texto('nombre')
-  const rol = texto('rol') === 'admin' ? 'admin' : 'asesor'
+  // Tipo: asesor, administrador o (solo si lo crea un super admin) super admin
+  const elegido = texto('rol')
+  if (elegido === 'superadmin' && !soySuperadmin) return { error: 'Solo un super admin puede crear otro super admin.' }
+  const rol = elegido === 'admin' || elegido === 'superadmin' ? 'admin' : 'asesor'
   const telefono = normalizarTelefono(texto('telefono'))
   const usuario = texto('usuario').toLowerCase()
   const clave = texto('clave')
@@ -40,7 +44,11 @@ export async function crearAsesor(_previo: Resultado, formData: FormData): Promi
   const supabase = await crearClienteServidor()
   const { data: asesor, error } = await supabase.from('asesores')
     // Los administradores empiezan sin recibir leads; se activan con "Recibe leads"
-    .insert({ nombre, telefono, rol, activo: rol === 'asesor', carreras: listaCarreras(texto('carreras')) })
+    .insert({
+      nombre, telefono, rol, activo: rol === 'asesor', carreras: listaCarreras(texto('carreras')),
+      // El super admin deja los permisos del tipo elegido (los demás usan los de asesor por defecto)
+      ...(soySuperadmin ? { superadmin: elegido === 'superadmin', permisos: [...(rol === 'admin' ? PERMISOS_ADMIN : PERMISOS_ASESOR)] } : {}),
+    })
     .select('id').single()
   if (error) return { error: mensajeError(error) }
 
@@ -137,4 +145,26 @@ export async function cambiarActivo(asesorId: string, activo: boolean): Promise<
   if (error) return { error: mensajeError(error) }
   revalidatePath('/usuarios')
   return { ok: activo ? 'Ahora recibe leads y avisos.' : 'Ya no recibe leads nuevos (sigue viendo los suyos).' }
+}
+
+/**
+ * Cambia el tipo de usuario (solo el super admin): asesor, administrador o super admin.
+ * Aplica los permisos de ese tipo (después se ajustan en Módulos y permisos). Nadie cambia su propio tipo
+ * y la base exige que quede al menos un super admin.
+ */
+export async function cambiarTipo(asesorId: string, tipo: string): Promise<Resultado> {
+  const { perfil } = await exigirSuperadmin()
+  if (!TIPOS_USUARIO.some((x) => x.clave === tipo)) return { error: 'Elige un tipo de usuario.' }
+  if (asesorId === perfil.id) return { error: 'No puedes cambiar tu propio tipo de usuario.' }
+  const nuevo = tipo as TipoUsuario
+  const supabase = await crearClienteServidor()
+  const { error } = await supabase.from('asesores').update({
+    rol: nuevo === 'asesor' ? 'asesor' : 'admin',
+    superadmin: nuevo === 'superadmin',
+    permisos: [...(nuevo === 'asesor' ? PERMISOS_ASESOR : PERMISOS_ADMIN)],
+  }).eq('id', asesorId)
+  if (error) return { error: mensajeError(error) }
+  revalidatePath('/usuarios')
+  revalidatePath('/permisos')
+  return { ok: `Ahora es ${TIPOS_USUARIO.find((x) => x.clave === nuevo)!.nombre.toLowerCase()}. Sus permisos se ajustan en Módulos y permisos.` }
 }

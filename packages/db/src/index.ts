@@ -103,6 +103,23 @@ export const GRADOS = ['5.° de secundaria', '4.° de secundaria', '3.° de secu
 /** Lo que recibe un asesor nuevo (igual al valor por defecto de asesores.permisos). */
 export const PERMISOS_ASESOR: readonly Modulo[] = ['pendientes', 'chats', 'leads', 'kanban', 'registrar', 'costos', 'actividades', 'qr_asesor', 'dashboard', 'campanas', 'exportar']
 
+/** Lo que recibe un administrador al crearlo o al pasarlo a administrador: todos los módulos
+ *  (el super admin además asigna permisos y administra a otros super admin). Se ajusta en Módulos y permisos. */
+export const PERMISOS_ADMIN: readonly Modulo[] = MODULOS.map((m) => m.clave)
+
+/** Tipos de usuario del panel: rol "asesor" o "admin"; el super admin es un admin con superadmin = true. */
+export const TIPOS_USUARIO = [
+  { clave: 'asesor', nombre: 'Asesor' },
+  { clave: 'admin', nombre: 'Administrador' },
+  { clave: 'superadmin', nombre: 'Super admin' },
+] as const
+export type TipoUsuario = (typeof TIPOS_USUARIO)[number]['clave']
+
+/** Tipo de usuario de un asesor. */
+export function tipoDeUsuario(a: { rol: string; superadmin: boolean }): TipoUsuario {
+  return a.superadmin ? 'superadmin' : a.rol === 'admin' ? 'admin' : 'asesor'
+}
+
 /** Secciones de la base de conocimiento de Genesys (conocimiento.categoria), en orden. */
 export const CATEGORIAS_CONOCIMIENTO = {
   reglas: 'Reglas para Genesys',

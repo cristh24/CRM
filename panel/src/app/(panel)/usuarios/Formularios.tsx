@@ -1,10 +1,10 @@
 'use client'
 
 import { useActionState, useState, useTransition } from 'react'
-import type { Asesor } from '@crm/db'
+import { TIPOS_USUARIO, tipoDeUsuario, type Asesor } from '@crm/db'
 import { useConfirmar } from '@/components/Confirmacion'
 import {
-  actualizarAsesor, cambiarActivo, crearAsesor, crearCuenta, eliminarAsesor, restablecerClave, type Resultado,
+  actualizarAsesor, cambiarActivo, cambiarTipo, crearAsesor, crearCuenta, eliminarAsesor, restablecerClave, type Resultado,
 } from './acciones'
 
 /** "Danna Lima" -> "danna.lima" (primer nombre.primer apellido, sin tildes) */
@@ -53,7 +53,7 @@ function CasillaCambioObligatorio() {
   )
 }
 
-export function FormularioNuevoAsesor() {
+export function FormularioNuevoAsesor({ superadmin = false }: { superadmin?: boolean }) {
   const [r, accion, enviando] = useActionState<Resultado, FormData>(crearAsesor, {})
   const [nombre, setNombre] = useState('')
   const [usuario, setUsuario] = useState('')
@@ -70,10 +70,9 @@ export function FormularioNuevoAsesor() {
       <label className="text-sm text-slate-600">Celular (recibe los avisos)
         <input name="telefono" inputMode="tel" placeholder="951301920" className="campo mt-1" />
       </label>
-      <label className="text-sm text-slate-600">Rol
+      <label className="text-sm text-slate-600">Tipo de usuario
         <select name="rol" className="campo mt-1">
-          <option value="asesor">Asesor</option>
-          <option value="admin">Administrador</option>
+          {TIPOS_USUARIO.filter((x) => superadmin || x.clave !== 'superadmin').map((x) => <option key={x.clave} value={x.clave}>{x.nombre}</option>)}
         </select>
       </label>
       <label className="text-sm text-slate-600">Carreras exclusivas (opcional)
@@ -99,7 +98,39 @@ export function FormularioNuevoAsesor() {
 
 type Panel = 'cuenta' | 'clave' | 'editar' | null
 
-export function AccionesAsesor({ asesor, esYo = false }: { asesor: Asesor; esYo?: boolean }) {
+/** Tipo de usuario (solo el super admin lo cambia, y no el suyo): aplica los permisos de ese tipo. */
+function SelectorTipo({ asesor }: { asesor: Asesor }) {
+  const [r, setR] = useState<Resultado>({})
+  const [pendiente, iniciar] = useTransition()
+  const confirmar = useConfirmar()
+  const actual = tipoDeUsuario(asesor)
+  return (
+    <div className="space-y-1">
+      <label className="block text-xs text-slate-600">Tipo de usuario
+        <select
+          value={actual} disabled={pendiente} className="campo mt-1"
+          onChange={async (e) => {
+            const nuevo = e.target.value
+            const nombre = TIPOS_USUARIO.find((x) => x.clave === nuevo)?.nombre ?? nuevo
+            const detalle = nuevo === 'asesor'
+              ? 'Tendrá los permisos de asesor: verá solo sus leads.'
+              : nuevo === 'admin'
+                ? 'Tendrá acceso a todos los módulos (puedes ajustarlos en Módulos y permisos).'
+                : 'Tendrá acceso total: podrá asignar permisos y administrar a otros super admin.'
+            if (await confirmar({ titulo: `¿Cambiar a ${asesor.nombre} a ${nombre.toLowerCase()}?`, mensaje: detalle, confirmar: 'Cambiar', peligro: nuevo === 'superadmin' })) {
+              iniciar(async () => setR(await cambiarTipo(asesor.id, nuevo)))
+            }
+          }}
+        >
+          {TIPOS_USUARIO.map((x) => <option key={x.clave} value={x.clave}>{x.nombre}</option>)}
+        </select>
+      </label>
+      <Mensaje r={r} />
+    </div>
+  )
+}
+
+export function AccionesAsesor({ asesor, esYo = false, puedeCambiarTipo = false }: { asesor: Asesor; esYo?: boolean; puedeCambiarTipo?: boolean }) {
   const [abierto, setAbierto] = useState<Panel>(null)
   const [rActivo, setRActivo] = useState<Resultado>({})
   const [pendiente, iniciar] = useTransition()
@@ -149,6 +180,7 @@ export function AccionesAsesor({ asesor, esYo = false }: { asesor: Asesor; esYo?
           <Mensaje r={rClave} />
         </form>
       )}
+      {abierto === 'editar' && puedeCambiarTipo && !esYo && <SelectorTipo asesor={asesor} />}
       {abierto === 'editar' && (
         <form action={accionEditar} className="space-y-2">
           <input name="nombre" required defaultValue={asesor.nombre} placeholder="Nombre completo" className="campo" aria-label="Nombre" />

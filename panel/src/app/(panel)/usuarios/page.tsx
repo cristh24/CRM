@@ -22,13 +22,14 @@ export default async function PaginaUsuarios() {
         <p className="text-sm text-slate-500">
           Con <b>Recibe leads</b> activado (asesor, administrador o super admin) entra al reparto por turnos, puede ser responsable de una actividad y le llegan los avisos por WhatsApp.
           Sin carreras exclusivas entra en la rotación general; con <b>CEPRE</b> recibe los leads de CePre.
+          {superadmin ? <> Para cambiar el <b>tipo de usuario</b> (asesor, administrador o super admin) usa <b>Editar</b>.</> : null}
           {superadmin ? <> Lo que cada uno puede ver se define en <a href="/permisos" className="font-medium text-marca-700 hover:underline">Módulos y permisos</a>.</> : null}
         </p>
       </div>
 
       <section className="tarjeta p-6">
-        <h2 className="mb-4 font-semibold">Agregar asesor</h2>
-        <FormularioNuevoAsesor />
+        <h2 className="mb-4 font-semibold">Agregar usuario</h2>
+        <FormularioNuevoAsesor superadmin={superadmin} />
       </section>
 
       {error && <p className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">{error.message}</p>}
@@ -70,7 +71,7 @@ export default async function PaginaUsuarios() {
                 <td className="w-72 px-4 py-3">
                   {a.superadmin && !superadmin
                     ? <span className="text-xs text-slate-500">Solo otro super admin puede modificarlo.</span>
-                    : <AccionesAsesor asesor={a} esYo={a.id === perfil.id} />}
+                    : <AccionesAsesor asesor={a} esYo={a.id === perfil.id} puedeCambiarTipo={superadmin} />}
                 </td>
               </tr>
             ))}
